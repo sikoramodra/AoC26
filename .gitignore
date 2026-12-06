@@ -1,0 +1,6 @@
+# Builds
+build*
+
+# LSP
+.cache
+**/.qmlls.ini

@@ -53,7 +53,7 @@ func product(entities []entity) int {
 	return result
 }
 
-func solve(counts map[int]int) (int, int) {
+func solve(counts map[int]int) (maxProd, minProd int) {
 	if len(counts) < n {
 		return 0, 0
 	}
