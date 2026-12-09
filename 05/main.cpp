@@ -1,107 +1,143 @@
+#include <algorithm>
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <cstdlib>
+#include <functional>
 #include <iostream>
-#include <numeric>
-#include <ostream>
-#include <unordered_set>
+#include <limits>
+#include <span>
 #include <utility>
 #include <vector>
 
 namespace {
-struct AllowedOperations {
-  std::vector<int> op1;
-  std::vector<int> op2;
-  std::vector<int> op3;
-  std::vector<std::pair<int, int>> op4;
+
+enum class Part : std::uint8_t { One, Two };
+constexpr Part PART = Part::Two;
+
+using Value = std::uint32_t;
+
+enum class Kind : std::uint8_t {
+  Append,
+  Multiply,
+  Divide,
+  Replace,
+  Octal,
+  Backspace
 };
 
-int op1(int initial_res, int n) { return initial_res * 10 + n; }
+struct Button {
+  Kind kind;
+  Value a = 0;
+  Value b = 0;
+};
 
-int op2(int initial_res, int n) { return initial_res * n; }
-
-int op3(int initial_res, int n) { return initial_res / n; }
-
-int op4(int initial_res, std::pair<char, char> p) {
-  if (initial_res == 0) {
-    return p.first == 0 ? p.second : 0;
+[[nodiscard]] constexpr Value replace_digit(Value v, Button button) noexcept {
+  if (v == 0) {
+    return button.a == 0 ? button.b : 0;
   }
 
-  int result = 0;
-  int place = 1;
-
-  for (; initial_res > 0; initial_res /= 10, place *= 10) {
-    const int digit = initial_res % 10;
-    result += (digit == p.first ? p.second : digit) * place;
-  }
-
-  return result;
-}
-
-int op5(int initial_res) {
-  auto result = 0;
-  auto place = 1;
-  for (; initial_res > 0; initial_res /= 8, place *= 10) {
-    result += (initial_res % 8) * place;
+  Value result = 0;
+  Value place = 1;
+  for (; v > 0; v /= 10, place *= 10) {
+    const Value digit = v % 10;
+    result += (digit == button.a ? button.b : digit) * place;
   }
   return result;
 }
 
-int op6(int initial_res) { return initial_res / 10; }
+[[nodiscard]] constexpr Value to_octal(Value v) noexcept {
+  Value result = 0;
+  Value place = 1;
+  for (; v > 0; v /= 8, place *= 10) {
+    result += (v % 8) * place;
+  }
+  return result;
+}
 
-void unique_results(std::unordered_set<int> &unique, int rounds,
-                    AllowedOperations &ops, int initial_res = 0) {
-  if (rounds == 0) {
-    unique.insert(initial_res);
-    return;
+[[nodiscard]] constexpr Value apply(Button button, Value v) noexcept {
+  switch (button.kind) {
+  case Kind::Append:
+    return v * 10 + button.a;
+  case Kind::Multiply:
+    return v * button.a;
+  case Kind::Divide:
+    return v / button.a;
+  case Kind::Replace:
+    return replace_digit(v, button);
+  case Kind::Octal:
+    return to_octal(v);
+  case Kind::Backspace:
+    return v / 10;
+  }
+  std::unreachable();
+}
+
+[[nodiscard]] constexpr Value press(Button button, Value v,
+                                    Value max_value) noexcept {
+  const Value result = apply(button, v);
+  return result > max_value ? v : result;
+}
+
+constexpr Value UNLIMITED = std::numeric_limits<Value>::max();
+
+[[maybe_unused]] [[nodiscard]] constexpr Value
+sum_within(std::span<const Button> buttons, std::size_t presses) {
+  std::vector<Value> reached{0};
+
+  for (std::size_t i = 0; i < presses; ++i) {
+    const auto known = reached.size();
+    for (std::size_t j = 0; j < known; ++j) {
+      for (const Button button : buttons) {
+        reached.push_back(press(button, reached[j], UNLIMITED));
+      }
+    }
+    std::ranges::sort(reached);
+    reached.erase(std::ranges::unique(reached).begin(), reached.end());
   }
 
-  for (auto v : ops.op1) {
-    int res1 = op1(initial_res, v);
-    unique.insert(res1);
-    unique_results(unique, rounds - 1, ops, res1);
+  return std::ranges::fold_left(reached, Value{0}, std::plus{});
+}
+
+[[maybe_unused]] [[nodiscard]] Value
+sum_all_reachable(std::span<const Button> buttons, Value max_value) {
+  std::vector<bool> seen(max_value + 1);
+  std::vector<Value> pending{0};
+  seen[0] = true;
+
+  Value sum = 0;
+  while (!pending.empty()) {
+    const Value v = pending.back();
+    pending.pop_back();
+    sum += v;
+
+    for (const Button button : buttons) {
+      const Value next = press(button, v, max_value);
+      if (!seen[next]) {
+        seen[next] = true;
+        pending.push_back(next);
+      }
+    }
   }
 
-  for (auto v : ops.op2) {
-    int res2 = op2(initial_res, v);
-    unique.insert(res2);
-    unique_results(unique, rounds - 1, ops, res2);
-  }
-
-  for (auto v : ops.op3) {
-    int res3 = op3(initial_res, v);
-    unique.insert(res3);
-    unique_results(unique, rounds - 1, ops, res3);
-  }
-
-  for (auto v : ops.op4) {
-    int res4 = op4(initial_res, v);
-    unique.insert(res4);
-    unique_results(unique, rounds - 1, ops, res4);
-  }
-
-  int res5 = op5(initial_res);
-  unique.insert(res5);
-  unique_results(unique, rounds - 1, ops, res5);
-
-  int res6 = op6(initial_res);
-  unique.insert(res6);
-  unique_results(unique, rounds - 1, ops, res6);
-
-  return;
+  return sum;
 }
 
 } // namespace
 
+constexpr std::array PUZZLE{
+    Button{Kind::Append, 6},    Button{Kind::Multiply, 8},
+    Button{Kind::Append, 9},    Button{Kind::Octal},
+    Button{Kind::Backspace},    Button{Kind::Multiply, 9},
+    Button{Kind::Divide, 3},    Button{Kind::Replace, 0, 5},
+    Button{Kind::Replace, 1, 9}};
+
+constexpr Value MAX_DISPLAY = 9999;
+
 int main() {
-
-  std::unordered_set<int> unique;
-  AllowedOperations ops({6, 9}, {8, 9}, {3}, {{0, 5}, {1, 9}});
-  // AllowedOperations ops({9}, {9}, {2}, {{1, 9}});
-
-  const int rounds = 3;
-
-  unique_results(unique, rounds, ops);
-  auto sum = std::accumulate(unique.begin(), unique.end(), 0);
-
-  std::cout << sum << '\n';
-
-  return 0;
+  if constexpr (PART == Part::One) {
+    std::cout << sum_within(PUZZLE, 3) << '\n';
+  } else if constexpr (PART == Part::Two) {
+    std::cout << sum_all_reachable(PUZZLE, MAX_DISPLAY) << '\n';
+  }
 }
