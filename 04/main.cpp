@@ -1,71 +1,61 @@
+#include <algorithm>
 #include <cstddef>
+#include <cstdint>
+#include <functional>
 #include <iostream>
 #include <ranges>
 #include <string>
-#include <unordered_map>
-#include <vector>
-
-constexpr auto PART = 2;
+#include <string_view>
 
 namespace {
-bool seq_cmp(const std::vector<std::string> &v) {
-  std::unordered_map<std::size_t, char> char_of;
 
-  for (std::size_t i = 0; i < v[0].size(); ++i) {
-    char_of[i] = '?';
-    for (const auto &str : v) {
-      if (str[i] == '?') {
+enum class Part : std::uint8_t { One, Two };
+constexpr Part PART = Part::Two;
+
+constexpr char UNKNOWN = '?';
+
+[[nodiscard]] constexpr bool is_valid_period(std::string_view barcode,
+                                             std::size_t period) noexcept {
+  for (std::size_t start = 0; start < period; ++start) {
+    char color = UNKNOWN;
+    for (std::size_t i = start; i < barcode.size(); i += period) {
+      if (barcode[i] == UNKNOWN) {
         continue;
       }
-
-      if (char_of[i] != '?' && char_of[i] != str[i]) {
-        return true;
+      if (color == UNKNOWN) {
+        color = barcode[i];
+      } else if (color != barcode[i]) {
+        return false;
       }
-
-      char_of[i] = str[i];
     }
   }
-
-  return false;
+  return true;
 }
 
-std::size_t instructions_cost(const std::string &str) {
-  for (std::size_t step = 1; step < str.length(); ++step) {
-    std::vector<std::string> seq;
-    for (std::size_t i = 0; i < str.length(); i += step) {
-      std::string sub = str.substr(i, step);
-      sub.append(step - sub.length(), '?');
-      seq.push_back(std::move(sub));
-    }
-
-    if (!seq_cmp(seq)) {
-      return step;
-    }
-  }
-
-  return str.length();
+[[nodiscard]] constexpr std::size_t
+instructions_cost(const std::string_view &barcode) noexcept {
+  const auto periods = std::views::iota(std::size_t{1}, barcode.size() + 1);
+  const auto best = std::ranges::find_if(periods, [barcode](std::size_t p) {
+    return is_valid_period(barcode, p);
+  });
+  return best == periods.end() ? 0 : *best;
 }
 
 } // namespace
 
 int main() {
-  if constexpr (PART == 1) {
-    std::size_t total = 0;
-    for (const auto &line : std::views::istream<std::string>(std::cin)) {
-      total += instructions_cost(line);
-    }
+  if constexpr (PART == Part::One) {
+    auto costs = std::views::istream<std::string>(std::cin) |
+                 std::views::transform(instructions_cost);
 
-    std::cout << total << '\n';
+    std::cout << std::ranges::fold_left(costs, std::size_t{0}, std::plus{})
+              << '\n';
   }
-  if constexpr (PART == 2) {
-    std::string input{std::istreambuf_iterator<char>{std::cin},
-                      std::istreambuf_iterator<char>{}};
+  if constexpr (PART == Part::Two) {
+    std::string barcode = std::views::istream<std::string>(std::cin) |
+                          std::views::join | std::ranges::to<std::string>();
 
-    input.erase(std::remove_if(input.begin(), input.end(),
-                               [](auto c) { return std::isspace(c); }),
-                input.end());
-
-    std::cout << instructions_cost(input) << '\n';
+    std::cout << instructions_cost(barcode) << '\n';
   }
 
   return 0;
