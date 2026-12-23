@@ -1,58 +1,53 @@
+#include <algorithm>
 #include <cstddef>
 #include <iostream>
 #include <ranges>
+#include <span>
 #include <string>
-#include <utility>
+#include <string_view>
 #include <vector>
 
 namespace {
-bool check(std::pair<int, int> pos, std::size_t a,
-           const std::vector<std::string> &area) {
-  if (pos.first + a >= area.size() ||
-      pos.second + a >= area[pos.first].size()) {
-    return false;
-  }
 
-  return area[pos.first][pos.second + a] == '#' &&
-         area[pos.first + a][pos.second] == '#' &&
-         area[pos.first + a][pos.second + a] == '#';
+constexpr char TREE = '#';
+
+[[nodiscard]] constexpr bool is_tree(std::span<const std::string_view> area,
+                                     std::size_t row,
+                                     std::size_t col) noexcept {
+  return row < area.size() && col < area[row].size() && area[row][col] == TREE;
 }
 
-int count(std::pair<int, int> pos, const std::vector<std::string> &area) {
-  int total = 0;
+[[nodiscard]] constexpr std::size_t
+count_squares(std::span<const std::string_view> area) noexcept {
+  std::size_t total = 0;
 
-  for (std::size_t j = pos.second + 1; j < area[pos.first].size(); ++j) {
-    if (area[pos.first][j] != '#') {
-      continue;
-    }
+  for (const auto row : std::views::iota(std::size_t{0}, area.size())) {
+    for (const auto col : std::views::iota(std::size_t{0}, area[row].size())) {
+      if (!is_tree(area, row, col)) {
+        continue;
+      }
 
-    const auto a = j - pos.second;
-    if (check(pos, a, area)) {
-      ++total;
+      const auto max_side = std::min(area.size() - row, area[row].size() - col);
+      total += static_cast<std::size_t>(std::ranges::count_if(
+          std::views::iota(std::size_t{1}, max_side), [&](std::size_t side) {
+            return is_tree(area, row, col + side) &&
+                   is_tree(area, row + side, col) &&
+                   is_tree(area, row + side, col + side);
+          }));
     }
   }
 
   return total;
 }
+
 } // namespace
 
 int main() {
   std::vector<std::string> rows;
-
   for (auto &line : std::views::istream<std::string>(std::cin)) {
     rows.push_back(std::move(line));
   }
 
-  int total = 0;
-  for (std::size_t i = 0; i < rows.size(); ++i) {
-    for (std::size_t j = 0; j < rows[i].size(); ++j) {
-      if (rows[i][j] == '#') {
-        total += count({i, j}, rows);
-      }
-    }
-  }
-
-  std::cout << total << '\n';
-
-  return 0;
+  const std::vector<std::string_view> area{rows.begin(), rows.end()};
+  std::cout << count_squares(area) << '\n';
 }

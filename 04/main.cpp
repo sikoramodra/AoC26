@@ -50,8 +50,7 @@ int main() {
 
     std::cout << std::ranges::fold_left(costs, std::size_t{0}, std::plus{})
               << '\n';
-  }
-  if constexpr (PART == Part::Two) {
+  } else if constexpr (PART == Part::Two) {
     std::string barcode = std::views::istream<std::string>(std::cin) |
                           std::views::join | std::ranges::to<std::string>();
 
